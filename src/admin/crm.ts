@@ -243,7 +243,7 @@ export function registerCrm(admin: Hono<Env>, { findListing, detail }: Deps) {
 
   admin.get('/listings/:id/closing-doc', async (c) => {
     const l = await findListing(c)
-    return serveDoc(c, l?.closeDoc, `kapanis-sozlesmesi-NL-${1000 + (l?.id ?? 0)}`)
+    return serveDoc(c, l?.closeDoc, `kapanis-sozlesmesi-${1000 + (l?.id ?? 0)}`)
   })
 
   // ---------- Talep hatırlatmaları ----------

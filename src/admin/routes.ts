@@ -9,7 +9,7 @@ import { registerCrm } from './crm'
 import { resolveCoords } from './geo'
 import { fail, idParam, isDay, isSuper, json, scope, serveDoc, superOnly, type Body, type C, type Parsed, normalizePhone } from './helpers'
 import { PASSWORD_MIN, SESSION_DAYS, hashPassword, newToken, sha256, verifyPassword } from './auth'
-import { getSettings, parseSettings, publicSettings } from './settings'
+import { ASSET_KEYS, getSettings, parseSettings, publicSettings, type AssetKey } from './settings'
 import { STATUS_LABEL, allowedTransitions, checklist, today } from './status'
 
 export const admin = new Hono<Env>()
@@ -403,13 +403,15 @@ admin.put('/listings/:id/photos', async (c) => {
  * Tarayıcıda küçültülmüş görseli imzasından doğrular: WebP ya da (WebP üretemeyen iPhone/Safari için) JPEG.
  * Dosya adı her durumda `.webp` kalır; tarayıcı türü yanıt başlığından (`type`) okur.
  */
-async function imageBytes(file: File | null, maxBytes: number): Promise<{ bytes: ArrayBuffer; type: string } | null> {
+async function imageBytes(file: File | null, maxBytes: number, allowPng = false): Promise<{ bytes: ArrayBuffer; type: string } | null> {
   if (!file || file.size === 0 || file.size > maxBytes) return null
   const bytes = await file.arrayBuffer()
   const b = new Uint8Array(bytes.slice(0, 12))
   const head = new TextDecoder('latin1').decode(b)
   if (head.startsWith('RIFF') && head.endsWith('WEBP')) return { bytes, type: 'image/webp' }
   if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return { bytes, type: 'image/jpeg' }
+  // Saydam logolar için (WebP üretemeyen tarayıcılarda) PNG de kabul edilir.
+  if (allowPng && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return { bytes, type: 'image/png' }
   return null
 }
 
@@ -442,7 +444,7 @@ admin.post('/listings/:id/contract', async (c) => {
 
 admin.get('/listings/:id/contract', async (c) => {
   const l = await findListing(c)
-  return serveDoc(c, l?.contractDoc, `yetki-sozlesmesi-NL-${1000 + (l?.id ?? 0)}`)
+  return serveDoc(c, l?.contractDoc, `yetki-sozlesmesi-${1000 + (l?.id ?? 0)}`)
 })
 
 admin.delete('/listings/:id/contract', async (c) => {
@@ -508,12 +510,40 @@ admin.put('/owners/:id', async (c) => {
 admin.get('/settings', async (c) => c.json({ settings: await getSettings(c.var.db) }))
 
 admin.put('/settings', superOnly, async (c) => {
-  const parsed = parseSettings(await json(c))
+  const parsed = parseSettings(await json(c), await getSettings(c.var.db))
   if ('error' in parsed) return fail(c, 400, parsed.error)
   for (const [key, value] of Object.entries(parsed.data)) {
     await c.var.db.insert(settings).values({ key, value }).onConflictDoUpdate({ target: settings.key, set: { value } })
   }
   return c.json({ settings: parsed.data })
+})
+
+// Marka görselleri (logo, koyu zemin logosu, sekme simgesi, ana sayfa görseli). Tarayıcıda küçültülmüş dosya gelir.
+const ASSET_LIMIT: Record<AssetKey, number> = { logo: 400_000, logoLight: 400_000, favicon: 150_000, heroImage: 1_800_000 }
+const assetKey = (c: C) => ASSET_KEYS.find((k) => k === c.req.param('kind'))
+const saveSetting = (c: C, key: string, value: string) => c.var.db.insert(settings).values({ key, value }).onConflictDoUpdate({ target: settings.key, set: { value } })
+/** Yalnızca bu uçla yüklenmiş dosya silinir; sitenin hazır dosyalarına (/logo.webp gibi) dokunulmaz. */
+const dropAsset = async (c: C, path: string) => { if (path.startsWith('/media/brand/')) await c.env.MEDIA.delete(`public/${path.slice('/media/'.length)}`) }
+
+admin.post('/settings/asset/:kind', superOnly, async (c) => {
+  const kind = assetKey(c)
+  if (!kind) return fail(c, 404, 'Bilinmeyen görsel türü.')
+  const file = (await c.req.formData()).get('file')
+  const img = file instanceof File ? await imageBytes(file, ASSET_LIMIT[kind], true) : null
+  if (!img) return fail(c, 400, 'Görsel okunamadı ya da çok büyük. PNG, JPG ya da WebP yükleyin.')
+  const path = `/media/brand/${kind.toLowerCase()}-${crypto.randomUUID().slice(0, 8)}.webp`
+  await c.env.MEDIA.put(`public/${path.slice('/media/'.length)}`, img.bytes, { httpMetadata: { contentType: img.type } })
+  await dropAsset(c, (await getSettings(c.var.db))[kind])
+  await saveSetting(c, kind, path)
+  return c.json({ path }, 201)
+})
+
+admin.delete('/settings/asset/:kind', superOnly, async (c) => {
+  const kind = assetKey(c)
+  if (!kind) return fail(c, 404, 'Bilinmeyen görsel türü.')
+  await dropAsset(c, (await getSettings(c.var.db))[kind])
+  await saveSetting(c, kind, '')
+  return c.json({ ok: true })
 })
 
 // ---------- Hatırlatmalar ----------

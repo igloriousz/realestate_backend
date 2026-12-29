@@ -106,7 +106,7 @@ app.get('/media/*', async (c) => {
   if (!/^[a-z0-9/_-]+\.webp$/.test(key)) return c.notFound()
   const object = await c.env.MEDIA.get(`public/${key}`)
   if (!object) return c.notFound()
-  return new Response(object.body, { headers: { 'Content-Type': object.httpMetadata?.contentType === 'image/jpeg' ? 'image/jpeg' : 'image/webp', 'Cache-Control': 'public, max-age=31536000, immutable', ETag: object.httpEtag, 'X-Content-Type-Options': 'nosniff' } })
+  return new Response(object.body, { headers: { 'Content-Type': ['image/jpeg', 'image/png'].includes(object.httpMetadata?.contentType ?? '') ? object.httpMetadata!.contentType! : 'image/webp', 'Cache-Control': 'public, max-age=31536000, immutable', ETag: object.httpEtag, 'X-Content-Type-Options': 'nosniff' } })
 })
 
 app.notFound((c) => c.json({ error: 'Bulunamadı' }, 404))
