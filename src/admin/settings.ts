@@ -1,6 +1,7 @@
 import type { Db } from '../db/client'
 import { settings } from '../db/schema'
 import { parseCoords } from './geo'
+import { normalizePhone } from './helpers'
 
 /** Ofis ayarları ve varsayılanları. Yalnızca bu anahtarlar kaydedilir. */
 export const SETTING_DEFAULTS = {
@@ -41,7 +42,7 @@ export function parseSettings(b: Record<string, unknown>): { data: Settings } | 
   const data: Settings = {
     companyTitle: text('companyTitle', 120) || SETTING_DEFAULTS.companyTitle,
     licenseNo: text('licenseNo', 40),
-    phone: text('phone', 20).replace(/\D/g, ''),
+    phone: normalizePhone(text('phone', 30)),
     email: text('email', 120),
     address: text('address', 300),
     defaultCommission: text('defaultCommission', 5).replace(',', '.'),
@@ -53,7 +54,7 @@ export function parseSettings(b: Record<string, unknown>): { data: Settings } | 
     // Yalnızca kimlik saklanır; tüm kod parçası yapıştırılırsa içinden ayıklanır.
     tagId: text('tagId', 2000).match(/\b(GTM-[A-Z0-9]{4,12}|G-[A-Z0-9]{6,14})\b/)?.[1] ?? '',
   }
-  if (data.phone && !/^\d{10,15}$/.test(data.phone)) return { error: 'Telefon ülke koduyla, yalnızca rakam olmalı (ör. 902121234567).' }
+  if (data.phone && !/^\d{10,15}$/.test(data.phone)) return { error: 'Telefon numarası eksik ya da hatalı görünüyor. Örnek: 0530 567 24 73' }
   if (data.email && !/^[^\s@]+@[^\s@]+$/.test(data.email)) return { error: 'E-posta adresi geçersiz.' }
   const rate = Number(data.defaultCommission)
   if (!(rate >= 0 && rate <= 20)) return { error: 'Varsayılan hizmet bedeli 0-20 arası bir yüzde olmalı.' }

@@ -51,3 +51,12 @@ export async function serveDoc(c: C, key: string | null | undefined, filename: s
     },
   })
 }
+
+/** Türkiye cep/sabit numarasını ülke kodlu rakamlara çevirir: "0530 567 24 73", "530 567 24 73", "+90 530…" → 905305672473. */
+export function normalizePhone(v: unknown) {
+  let d = String(v ?? '').replace(/\D/g, '')
+  if (d.startsWith('00')) d = d.slice(2)
+  if (d.length === 11 && d.startsWith('0')) d = `9${d}`
+  else if (d.length === 10) d = `90${d}`
+  return d
+}

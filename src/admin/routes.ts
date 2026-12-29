@@ -7,7 +7,7 @@ import { slugify } from '../slug'
 import { registerAgenda } from './agenda'
 import { registerCrm } from './crm'
 import { resolveCoords } from './geo'
-import { fail, idParam, isDay, isSuper, json, scope, serveDoc, superOnly, type Body, type C, type Parsed } from './helpers'
+import { fail, idParam, isDay, isSuper, json, scope, serveDoc, superOnly, type Body, type C, type Parsed, normalizePhone } from './helpers'
 import { PASSWORD_MIN, SESSION_DAYS, hashPassword, newToken, sha256, verifyPassword } from './auth'
 import { getSettings, parseSettings, publicSettings } from './settings'
 import { STATUS_LABEL, allowedTransitions, checklist, today } from './status'
@@ -104,9 +104,9 @@ admin.put('/me', async (c) => {
 function parseProfile(b: Body): { data: { name: string; title: string; phone: string } } | { error: string } {
   const name = String(b.name ?? '').trim().replace(/\s+/g, ' ')
   const title = String(b.title ?? '').trim().slice(0, 60)
-  const phone = String(b.phone ?? '').replace(/\D/g, '')
+  const phone = normalizePhone(b.phone)
   if (name.length < 2 || name.length > 80) return { error: 'Ad soyad 2-80 karakter olmalı.' }
-  if (phone && !/^\d{10,15}$/.test(phone)) return { error: 'Telefon yalnızca rakamlardan oluşmalı, ülke koduyla (ör. 905551234567).' }
+  if (phone && !/^\d{10,15}$/.test(phone)) return { error: 'Telefon numarası eksik ya da hatalı görünüyor. Örnek: 0530 567 24 73' }
   return { data: { name, title: title || 'Portföy Sorumlusu', phone } }
 }
 
