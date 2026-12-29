@@ -1,0 +1,51 @@
+import type { Db } from '../db/client'
+import { settings } from '../db/schema'
+
+/** Ofis ayarları ve varsayılanları. Yalnızca bu anahtarlar kaydedilir. */
+export const SETTING_DEFAULTS = {
+  companyTitle: 'NewLife Emlak',
+  licenseNo: '', // taşınmaz ticareti yetki belgesi numarası; her ilanda gösterilmesi zorunlu
+  phone: '',
+  email: '',
+  address: '',
+  defaultCommission: '2',
+  watermarkText: 'NewLife Emlak',
+  watermarkOpacity: '40', // yüzde
+  /** Google Search Console'un verdiği doğrulama kodu (meta etiketinin content değeri). */
+  googleVerification: '',
+}
+export type Settings = typeof SETTING_DEFAULTS
+/** Sitede herkese açık olanlar. */
+const PUBLIC_KEYS = ['companyTitle', 'licenseNo', 'phone', 'email', 'address', 'googleVerification'] as const
+
+export async function getSettings(db: Db): Promise<Settings> {
+  const rows = await db.select().from(settings)
+  const out = { ...SETTING_DEFAULTS }
+  for (const r of rows) if (r.key in out) out[r.key as keyof Settings] = r.value
+  return out
+}
+
+export const publicSettings = (s: Settings) => Object.fromEntries(PUBLIC_KEYS.map((k) => [k, s[k]])) as Pick<Settings, (typeof PUBLIC_KEYS)[number]>
+
+export function parseSettings(b: Record<string, unknown>): { data: Settings } | { error: string } {
+  const text = (k: keyof Settings, max: number) => String(b[k] ?? '').trim().slice(0, max)
+  const data: Settings = {
+    companyTitle: text('companyTitle', 120) || SETTING_DEFAULTS.companyTitle,
+    licenseNo: text('licenseNo', 40),
+    phone: text('phone', 20).replace(/\D/g, ''),
+    email: text('email', 120),
+    address: text('address', 300),
+    defaultCommission: text('defaultCommission', 5).replace(',', '.'),
+    watermarkText: text('watermarkText', 40) || SETTING_DEFAULTS.watermarkText,
+    watermarkOpacity: text('watermarkOpacity', 3),
+    // Yalnızca kodun kendisi; yanlışlıkla tüm <meta> etiketi yapıştırılırsa content değeri ayıklanır.
+    googleVerification: (text('googleVerification', 300).match(/content=["']([^"']+)["']/)?.[1] ?? text('googleVerification', 300)).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 100),
+  }
+  if (data.phone && !/^\d{10,15}$/.test(data.phone)) return { error: 'Telefon ülke koduyla, yalnızca rakam olmalı (ör. 902121234567).' }
+  if (data.email && !/^[^\s@]+@[^\s@]+$/.test(data.email)) return { error: 'E-posta adresi geçersiz.' }
+  const rate = Number(data.defaultCommission)
+  if (!(rate >= 0 && rate <= 20)) return { error: 'Varsayılan hizmet bedeli 0-20 arası bir yüzde olmalı.' }
+  const opacity = Number(data.watermarkOpacity)
+  if (!(Number.isInteger(opacity) && opacity >= 10 && opacity <= 80)) return { error: 'Filigran görünürlüğü 10-80 arası olmalı.' }
+  return { data }
+}

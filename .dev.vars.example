@@ -1,0 +1,5 @@
+# .dev.vars olarak kopyalayın (git'e girmez).
+# Lokal: `npm run db:up` ile açılan Docker Postgres'i
+DATABASE_URL=postgresql://newlife:newlife_dev@127.0.0.1:5433/newlife
+# Canlı (Neon): `npx wrangler secret put DATABASE_URL`
+# DATABASE_URL=postgresql://kullanici:sifre@ep-xxxx.eu-central-1.aws.neon.tech/neondb?sslmode=require

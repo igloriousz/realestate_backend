@@ -1,0 +1,14 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "newlife-emlak-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": true },
+  // Her gece 03.00 (UTC): saklama süresi dolan kaybedilmiş taleplerin kişisel verisi silinir.
+  "triggers": { "crons": ["0 3 * * *"] },
+  // Fotoğraflar. Canlıda önce: `npx wrangler r2 bucket create newlife-emlak-media`. Lokalde wrangler kendi taklidini kullanır.
+  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "newlife-emlak-media" }]
+  // DATABASE_URL gizli değişkendir: `npx wrangler secret put DATABASE_URL`
+  // Lokal için .dev.vars dosyasına yazın (.dev.vars.example'a bakın).
+}

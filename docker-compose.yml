@@ -1,0 +1,22 @@
+# Lokal geliştirme veritabanı. Yalnızca bu bilgisayardan (127.0.0.1:5433) erişilir; canlıda Neon kullanılır.
+#   npm run db:up    → başlat
+#   npm run db:down  → durdur (veri kalır)
+name: newlife-emlak
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: newlife-emlak-pg
+    environment:
+      POSTGRES_USER: newlife
+      POSTGRES_PASSWORD: newlife_dev
+      POSTGRES_DB: newlife
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U newlife"]
+      interval: 5s
+      retries: 10
+volumes:
+  pgdata:
