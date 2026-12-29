@@ -212,9 +212,21 @@ admin.post('/listings', async (c) => {
   const parsed = parseListing(body, me)
   if ('error' in parsed) return fail(c, 400, parsed.error)
   const data = { ...parsed.data, agentId: parsed.data.agentId ?? me.id }
+  // Aynı form ikinci kez gönderilirse (geri dönüp yeniden "Kaydet", çift dokunuş, bağlantı kopması) ikinci bir
+  // taslak açılmaz: son yarım saatte aynı sorumlu için aynı başlıkla açılmış taslak varsa o güncellenir.
+  const [twin] = await c.var.db
+    .select()
+    .from(listings)
+    .where(and(eq(listings.title, data.title), eq(listings.status, 'taslak'), eq(listings.agentId, data.agentId), gt(listings.createdAt, new Date(Date.now() - 30 * 60_000)), scope(me)))
+    .orderBy(desc(listings.id))
+    .limit(1)
   const owner = await resolveOwner(c, body, data.agentId)
   if (typeof owner === 'object' && owner) return fail(c, 400, owner.error)
   data.ownerId = owner
+  if (twin) {
+    const [listing] = await c.var.db.update(listings).set({ ...data, updatedAt: new Date() }).where(eq(listings.id, twin.id)).returning()
+    return c.json({ ...detail(listing, me), existing: true })
+  }
   // Adres (slug) id'yi içerir; önce geçici adla eklenir.
   const [created] = await c.var.db.insert(listings).values({ ...data, slug: `taslak-${crypto.randomUUID()}` }).returning()
   const [listing] = await c.var.db.update(listings).set({ slug: `${slugify(created.title)}-${created.id}` }).where(eq(listings.id, created.id)).returning()
@@ -254,7 +266,11 @@ async function resolveOwner(c: C, b: Body, agentId: number | null | undefined): 
   if (b.ownerId === 'new') {
     const name = String(b.ownerName ?? '').trim().replace(/\s+/g, ' ').slice(0, 80)
     if (name.length < 2) return { error: 'Yeni mal sahibinin adını yazın.' }
-    const [owner] = await c.var.db.insert(owners).values({ name, phone: String(b.ownerPhone ?? '').trim().slice(0, 30), agentId: agentId ?? me.id }).returning()
+    const phone = String(b.ownerPhone ?? '').trim().slice(0, 30)
+    // Aynı kişi (ad ve telefon) bu danışmanda zaten kayıtlıysa yenisi açılmaz.
+    const [same] = await c.var.db.select({ id: owners.id }).from(owners).where(and(eq(owners.agentId, agentId ?? me.id), sql`lower(${owners.name}) = lower(${name})`, eq(owners.phone, phone))).limit(1)
+    if (same) return same.id
+    const [owner] = await c.var.db.insert(owners).values({ name, phone, agentId: agentId ?? me.id }).returning()
     return owner.id
   }
   const id = Number(b.ownerId)
