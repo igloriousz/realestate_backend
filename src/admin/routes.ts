@@ -115,12 +115,13 @@ admin.post('/users/:id/photo', async (c) => {
   const id = idParam(c)
   if (id !== c.var.user.id && !isSuper(c.var.user)) return fail(c, 403, 'Yalnızca kendi fotoğrafınızı değiştirebilirsiniz.')
   const file = (await c.req.formData()).get('photo')
-  const bytes = file instanceof File ? await webpBytes(file, 300_000) : null
+  const img = file instanceof File ? await imageBytes(file, 400_000) : null
+  const bytes = img?.bytes ?? null
   if (!bytes) return fail(c, 400, 'Fotoğraf okunamadı.')
   const [target] = await c.var.db.select().from(users).where(eq(users.id, id))
   if (!target) return fail(c, 404, 'Personel bulunamadı.')
   const key = `users/${id}-${crypto.randomUUID().slice(0, 8)}.webp`
-  await c.env.MEDIA.put(`public/${key}`, bytes, { httpMetadata: { contentType: 'image/webp' } })
+  await c.env.MEDIA.put(`public/${key}`, bytes, { httpMetadata: { contentType: img!.type } })
   if (target.photo?.startsWith('/media/users/')) await c.env.MEDIA.delete(`public/${target.photo.slice('/media/'.length)}`)
   const [user] = await c.var.db.update(users).set({ photo: `/media/${key}` }).where(eq(users.id, id)).returning()
   return c.json({ user: safeUser(user) })
@@ -343,13 +344,13 @@ admin.post('/listings/:id/photos', async (c) => {
 
   const form = await c.req.formData()
   const pick = (k: string) => (form.get(k) instanceof File ? (form.get(k) as File) : null)
-  const [large, medium, small] = await Promise.all([webpBytes(pick('large'), 1_500_000), webpBytes(pick('medium'), 600_000), webpBytes(pick('small'), 300_000)])
+  const [large, medium, small] = await Promise.all([imageBytes(pick('large'), 2_500_000), imageBytes(pick('medium'), 900_000), imageBytes(pick('small'), 400_000)])
   if (!large || !medium || !small) return fail(c, 400, 'Fotoğraf işlenemedi. JPG, PNG ya da WebP yükleyin.')
 
   const name = crypto.randomUUID().replace(/-/g, '').slice(0, 16)
   const base = `listings/${l.id}/${name}`
   const put = (key: string, body: ArrayBuffer, contentType: string) => c.env.MEDIA.put(key, body, { httpMetadata: { contentType } })
-  await Promise.all([put(`public/${base}-1600.webp`, large, 'image/webp'), put(`public/${base}.webp`, medium, 'image/webp'), put(`public/${base}-480.webp`, small, 'image/webp')])
+  await Promise.all([put(`public/${base}-1600.webp`, large.bytes, large.type), put(`public/${base}.webp`, medium.bytes, medium.type), put(`public/${base}-480.webp`, small.bytes, small.type)])
   const original = pick('original')
   if (original && original.size <= 30_000_000 && /^image\/(jpeg|png|webp)$/.test(original.type)) {
     await put(`private/${base}.${original.type.split('/')[1]}`, await original.arrayBuffer(), original.type)
@@ -382,12 +383,18 @@ admin.put('/listings/:id/photos', async (c) => {
   return c.json(detail(listing, c.var.user))
 })
 
-/** RIFF....WEBP imzasını ve boyutu doğrular. */
-async function webpBytes(file: File | null, maxBytes: number) {
+/**
+ * Tarayıcıda küçültülmüş görseli imzasından doğrular: WebP ya da (WebP üretemeyen iPhone/Safari için) JPEG.
+ * Dosya adı her durumda `.webp` kalır; tarayıcı türü yanıt başlığından (`type`) okur.
+ */
+async function imageBytes(file: File | null, maxBytes: number): Promise<{ bytes: ArrayBuffer; type: string } | null> {
   if (!file || file.size === 0 || file.size > maxBytes) return null
   const bytes = await file.arrayBuffer()
-  const head = new TextDecoder('latin1').decode(bytes.slice(0, 12))
-  return head.startsWith('RIFF') && head.endsWith('WEBP') ? bytes : null
+  const b = new Uint8Array(bytes.slice(0, 12))
+  const head = new TextDecoder('latin1').decode(b)
+  if (head.startsWith('RIFF') && head.endsWith('WEBP')) return { bytes, type: 'image/webp' }
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return { bytes, type: 'image/jpeg' }
+  return null
 }
 
 /** Yalnızca bu portföyün panelden yüklenmiş dosyalarını siler (demo görsellerine dokunmaz). */
