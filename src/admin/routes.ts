@@ -602,6 +602,9 @@ registerAgenda(admin)
 
 // ---------- Portföy formu doğrulaması ----------
 
+/** İlan başlığı ve açıklamasının çevrilebildiği diller (Türkçe asıl metindir). */
+const TRANSLATION_LANGS = ['en', 'de', 'ru', 'ar'] as const
+
 function parseListing(b: Body, me: User): { data: Omit<NewListing, 'slug'> & { title: string; agentId?: number | null } } | { error: string } {
   const text = (k: string, max: number) => String(b[k] ?? '').trim().slice(0, max)
   const optText = (k: string, max: number) => text(k, max) || null
@@ -614,6 +617,13 @@ function parseListing(b: Body, me: User): { data: Omit<NewListing, 'slug'> & { t
   const num = (k: string) => (b[k] === null || b[k] === undefined || b[k] === '' ? null : Number(b[k]))
   const tri = (k: string) => (b[k] === true || b[k] === '1' ? true : b[k] === false || b[k] === '0' ? false : null)
   const day = (k: string) => (/^\d{4}-\d{2}-\d{2}$/.test(String(b[k] ?? '')) ? String(b[k]) : null)
+  // Çeviriler formdan düz alanlarla gelir (title_en, description_en …); boş bırakılan dil kaydedilmez.
+  const translations: Record<string, { title?: string; description?: string }> = {}
+  for (const lang of TRANSLATION_LANGS) {
+    const title = text(`title_${lang}`, 120)
+    const description = text(`description_${lang}`, 5000)
+    if (title || description) translations[lang] = { ...(title ? { title } : {}), ...(description ? { description } : {}) }
+  }
 
   const title = text('title', 120)
   const listingType = LISTING_TYPES.find((t) => t === b.listingType)
@@ -651,7 +661,7 @@ function parseListing(b: Body, me: User): { data: Omit<NewListing, 'slug'> & { t
     floorNo: ints.floorNo, buildingAge: ints.buildingAge, bathrooms: ints.bathrooms,
     balcony: tri('balcony'), elevator: tri('elevator'), parking: tri('parking'), furnished: tri('furnished'), inSite: tri('inSite'), creditEligible: tri('creditEligible'),
     description: text('description', 5000), internalNote: text('internalNote', 2000),
-    highlights, lat, lng,
+    highlights, lat, lng, translations,
     contractStart, contractEnd, contractExclusive: tri('contractExclusive'),
     deedBlock: text('deedBlock', 20), deedParcel: text('deedParcel', 20), deedUnit: text('deedUnit', 20), propertyNo: text('propertyNo', 30), deedStatus: optText('deedStatus', 40),
     eidsVerified: b.eidsVerified === true || b.eidsVerified === 'on' || b.eidsVerified === '1', eidsDate: day('eidsDate'),

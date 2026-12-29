@@ -43,6 +43,13 @@
       "when": 1798560084121,
       "tag": "0005_misty_agent_zero",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798574282775,
+      "tag": "0006_vengeful_supreme_intelligence",
+      "breakpoints": true
     }
   ]
 }

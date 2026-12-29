@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { boolean, date, doublePrecision, index, integer, pgTable, serial, text, timestamp } from 'drizzle-orm/pg-core'
+import { boolean, date, doublePrecision, index, integer, pgTable, serial, text, timestamp, jsonb } from 'drizzle-orm/pg-core'
 
 export const LISTING_TYPES = ['satilik', 'kiralik', 'gunluk'] as const
 export const CATEGORIES = ['konut', 'isyeri', 'arsa', 'villa', 'proje', 'diger'] as const
@@ -117,6 +117,8 @@ export const listings = pgTable(
     images: text('images').array().notNull().default(sql`'{}'::text[]`),
     /** "Öne çıkan özellikler" listesi (serbest metin). */
     highlights: text('highlights').array().notNull().default(sql`'{}'::text[]`),
+    /** İsteğe bağlı çeviriler: { en: { title, description }, de: …, ru: …, ar: … }. Boş dilde Türkçe gösterilir. Sitede herkese açıktır. */
+    translations: jsonb('translations').$type<Record<string, { title?: string; description?: string }>>().notNull().default({}),
     lat: doublePrecision('lat'),
     lng: doublePrecision('lng'),
     featured: boolean('featured').notNull().default(false),
