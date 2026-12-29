@@ -1,5 +1,6 @@
 import type { Db } from '../db/client'
 import { settings } from '../db/schema'
+import { parseCoords } from './geo'
 
 /** Ofis ayarları ve varsayılanları. Yalnızca bu anahtarlar kaydedilir. */
 export const SETTING_DEFAULTS = {
@@ -13,10 +14,12 @@ export const SETTING_DEFAULTS = {
   watermarkOpacity: '40', // yüzde
   /** Google Search Console'un verdiği doğrulama kodu (meta etiketinin content değeri). */
   googleVerification: '',
+  /** Ofisin haritadaki yeri, "enlem,boylam". Ayarlarda harita bağlantısı da yapıştırılabilir. */
+  mapLocation: '',
 }
 export type Settings = typeof SETTING_DEFAULTS
 /** Sitede herkese açık olanlar. */
-const PUBLIC_KEYS = ['companyTitle', 'licenseNo', 'phone', 'email', 'address', 'googleVerification'] as const
+const PUBLIC_KEYS = ['companyTitle', 'licenseNo', 'phone', 'email', 'address', 'googleVerification', 'mapLocation'] as const
 
 export async function getSettings(db: Db): Promise<Settings> {
   const rows = await db.select().from(settings)
@@ -29,6 +32,9 @@ export const publicSettings = (s: Settings) => Object.fromEntries(PUBLIC_KEYS.ma
 
 export function parseSettings(b: Record<string, unknown>): { data: Settings } | { error: string } {
   const text = (k: keyof Settings, max: number) => String(b[k] ?? '').trim().slice(0, max)
+  const rawMap = text('mapLocation', 600)
+  const coords = rawMap ? parseCoords(rawMap) : null
+  if (rawMap && !coords) return { error: 'Ofis konumu okunamadı. "37.8449, 27.2632" gibi enlem ve boylam ya da içinde koordinat geçen bir harita bağlantısı yapıştırın.' }
   const data: Settings = {
     companyTitle: text('companyTitle', 120) || SETTING_DEFAULTS.companyTitle,
     licenseNo: text('licenseNo', 40),
@@ -40,6 +46,7 @@ export function parseSettings(b: Record<string, unknown>): { data: Settings } | 
     watermarkOpacity: text('watermarkOpacity', 3),
     // Yalnızca kodun kendisi; yanlışlıkla tüm <meta> etiketi yapıştırılırsa content değeri ayıklanır.
     googleVerification: (text('googleVerification', 300).match(/content=["']([^"']+)["']/)?.[1] ?? text('googleVerification', 300)).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 100),
+    mapLocation: coords ? `${coords.lat},${coords.lng}` : '',
   }
   if (data.phone && !/^\d{10,15}$/.test(data.phone)) return { error: 'Telefon ülke koduyla, yalnızca rakam olmalı (ör. 902121234567).' }
   if (data.email && !/^[^\s@]+@[^\s@]+$/.test(data.email)) return { error: 'E-posta adresi geçersiz.' }
