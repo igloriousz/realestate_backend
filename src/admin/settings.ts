@@ -11,7 +11,8 @@ export const SETTING_DEFAULTS = {
   email: '',
   address: '',
   defaultCommission: '2',
-  watermarkText: 'NewLife Emlak',
+  /** Fotoğrafın ortasına basılan yazı. `|` satır ayırır: "newlifeemlak.com|NEWLIFE GAYRIMENKUL". */
+  watermarkText: 'newlifeemlak.com|NEWLIFE GAYRIMENKUL',
   watermarkOpacity: '40', // yüzde
   /** Google Search Console'un verdiği doğrulama kodu (meta etiketinin content değeri). */
   googleVerification: '',
@@ -46,7 +47,7 @@ export function parseSettings(b: Record<string, unknown>): { data: Settings } | 
     email: text('email', 120),
     address: text('address', 300),
     defaultCommission: text('defaultCommission', 5).replace(',', '.'),
-    watermarkText: text('watermarkText', 40) || SETTING_DEFAULTS.watermarkText,
+    watermarkText: text('watermarkText', 80).split('|').map((l) => l.trim()).filter(Boolean).slice(0, 2).join('|') || SETTING_DEFAULTS.watermarkText,
     watermarkOpacity: text('watermarkOpacity', 3),
     // Yalnızca kodun kendisi; yanlışlıkla tüm <meta> etiketi yapıştırılırsa content değeri ayıklanır.
     googleVerification: (text('googleVerification', 300).match(/content=["']([^"']+)["']/)?.[1] ?? text('googleVerification', 300)).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 100),
