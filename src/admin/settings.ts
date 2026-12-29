@@ -16,10 +16,12 @@ export const SETTING_DEFAULTS = {
   googleVerification: '',
   /** Ofisin haritadaki yeri, "enlem,boylam". Ayarlarda harita bağlantısı da yapıştırılabilir. */
   mapLocation: '',
+  /** Google etiketi: Tag Manager kapsayıcısı (GTM-…) ya da Analytics ölçüm kimliği (G-…). Boşsa sitede izleme kodu çalışmaz. */
+  tagId: '',
 }
 export type Settings = typeof SETTING_DEFAULTS
 /** Sitede herkese açık olanlar. */
-const PUBLIC_KEYS = ['companyTitle', 'licenseNo', 'phone', 'email', 'address', 'googleVerification', 'mapLocation'] as const
+const PUBLIC_KEYS = ['companyTitle', 'licenseNo', 'phone', 'email', 'address', 'googleVerification', 'mapLocation', 'tagId'] as const
 
 export async function getSettings(db: Db): Promise<Settings> {
   const rows = await db.select().from(settings)
@@ -34,6 +36,7 @@ export function parseSettings(b: Record<string, unknown>): { data: Settings } | 
   const text = (k: keyof Settings, max: number) => String(b[k] ?? '').trim().slice(0, max)
   const rawMap = text('mapLocation', 600)
   const coords = rawMap ? parseCoords(rawMap) : null
+  if (text('tagId', 2000) && !/\b(GTM-[A-Z0-9]{4,12}|G-[A-Z0-9]{6,14})\b/.test(text('tagId', 2000))) return { error: 'Google etiketi kimliği okunamadı. GTM-XXXXXXX ya da G-XXXXXXXXXX biçiminde olmalı.' }
   if (rawMap && !coords) return { error: 'Ofis konumu okunamadı. "37.8449, 27.2632" gibi enlem ve boylam ya da içinde koordinat geçen bir harita bağlantısı yapıştırın.' }
   const data: Settings = {
     companyTitle: text('companyTitle', 120) || SETTING_DEFAULTS.companyTitle,
@@ -47,6 +50,8 @@ export function parseSettings(b: Record<string, unknown>): { data: Settings } | 
     // Yalnızca kodun kendisi; yanlışlıkla tüm <meta> etiketi yapıştırılırsa content değeri ayıklanır.
     googleVerification: (text('googleVerification', 300).match(/content=["']([^"']+)["']/)?.[1] ?? text('googleVerification', 300)).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 100),
     mapLocation: coords ? `${coords.lat},${coords.lng}` : '',
+    // Yalnızca kimlik saklanır; tüm kod parçası yapıştırılırsa içinden ayıklanır.
+    tagId: text('tagId', 2000).match(/\b(GTM-[A-Z0-9]{4,12}|G-[A-Z0-9]{6,14})\b/)?.[1] ?? '',
   }
   if (data.phone && !/^\d{10,15}$/.test(data.phone)) return { error: 'Telefon ülke koduyla, yalnızca rakam olmalı (ör. 902121234567).' }
   if (data.email && !/^[^\s@]+@[^\s@]+$/.test(data.email)) return { error: 'E-posta adresi geçersiz.' }
